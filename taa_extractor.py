@@ -118,3 +118,40 @@ def parse_taa(text):
             continue
         rows.append({'Auction':'ARAI Bayside','Lot':lot,'Bid Price (Man Yen)':float(Decimal(bid.group(1).replace(',',''))/Decimal(10000)), 'Remark':''})
     return rows, issues
+
+# Honda clipboard format; keep the existing TAA/CAA/ARAI routes unchanged.
+_parse_existing_paste = parse_taa
+HONDA_ROW = re.compile(r'(?m)^My List A\s+My List B\s+My List C\s+My List D\s+アラーム\s+([^\n]+)\s*\n\s*\d{1,2}/\d{1,2}\s*\n\s*(\d{1,6})\b')
+HONDA_BID = re.compile(r'(?m)^\s*([\d,]+)\s*\+\s*([\d,]+)\s*千円\s*\n\s*([^\n]+)')
+HONDA_SITES = {'東京':'Honda Tokyo','名古屋':'Honda Nagoya','九州':'Honda Kyushu','関西':'Honda Kansai','仙台':'Honda Sendai','北海道':'Honda Hokkaido'}
+
+def parse_taa(text):
+    normalized = clean(text or '').replace('\r\n','\n').replace('\r','\n')
+    honda = list(HONDA_ROW.finditer(normalized))
+    if not honda:
+        return _parse_existing_paste(text)
+    markers = sorted([(m.start(),'honda',m) for m in honda] + [(m.start(),'other',m) for pattern in (SITE_LOT, ARAI_ROW) for m in pattern.finditer(normalized)])
+    rows, issues = [], []
+    for i,(start,kind,m) in enumerate(markers):
+        end = markers[i+1][0] if i+1 < len(markers) else len(normalized)
+        segment = normalized[start:end]
+        if kind == 'other':
+            r,e = _parse_existing_paste(segment); rows.extend(r); issues.extend(e); continue
+        venue,lot = m.group(1).strip(),m.group(2)
+        auction = HONDA_SITES.get(venue)
+        if not auction:
+            issues.append(f'Honda {venue} {lot}: unknown venue'); continue
+        bid = HONDA_BID.search(segment)
+        if not bid:
+            issues.append(f'{auction} {lot}: bid/status not found'); continue
+        status = bid.group(3).strip()
+        if '無効' in status or '取消' in status:
+            continue
+        if status != '有効':
+            issues.append(f'{auction} {lot}: unrecognized bid validity'); continue
+        amount = Decimal(bid.group(1).replace(',','')) / Decimal(10)
+        if Decimal(bid.group(2).replace(',','')) != 0:
+            issues.append(f'{auction} {lot}: nonzero pre-bid; base bid used')
+        won = bool(re.search(r'自社落札|\bYour success\b',segment[bid.end():],re.I))
+        rows.append({'Auction':auction,'Lot':lot,'Bid Price (Man Yen)':float(amount),'Remark':'WON' if won else ''})
+    return rows,issues
