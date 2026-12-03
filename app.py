@@ -49,6 +49,7 @@ with pdf_tab:
                 for issue in issues: st.write('• '+str(issue))
         if active:
             df=pd.DataFrame(active)[['Auction','Lot','Bid Price (Man Yen)','Remark']]
+            df['Remark'] = df['Remark'].where(df['Remark'].eq('WON'), '')
             df['Lot']=df['Lot'].astype(str)
             st.dataframe(df,hide_index=True,use_container_width=True)
             a,b=st.columns(2)
@@ -70,6 +71,7 @@ with taa_tab:
                 for issue in issues[:100]: st.write('• '+issue)
         if rows:
             all_df=pd.DataFrame(rows,columns=['Auction','Lot','Bid Price (Man Yen)','Remark'])
+            all_df['Remark'] = all_df['Remark'].where(all_df['Remark'].eq('WON'), '')
             auctions=sorted(all_df['Auction'].unique().tolist())
             selected=st.selectbox('Select auction for download',['All Auctions']+auctions)
             df=all_df if selected=='All Auctions' else all_df[all_df['Auction']==selected]
@@ -103,6 +105,7 @@ with mirive_tab:
                 for issue in mirive_issues[:150]: st.write('• '+issue)
         if mirive_rows:
             mirive_df = pd.DataFrame(mirive_rows)[['Auction','Lot','Bid Price (Man Yen)','Remark']]
+            mirive_df['Remark'] = mirive_df['Remark'].where(mirive_df['Remark'].eq('WON'), '')
             st.dataframe(mirive_df,hide_index=True,use_container_width=True,column_config={'Lot':st.column_config.TextColumn('Lot')})
             left,right=st.columns(2)
             left.download_button('⬇ Download MIRIVE Excel',excel_bytes(mirive_df),'mirive_active_bids.xlsx',mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',use_container_width=True)
